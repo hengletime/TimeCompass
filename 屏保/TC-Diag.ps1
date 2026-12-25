@@ -43,7 +43,7 @@ W ''
 
 W '=== [3] Is Edge present? ==='
 $edge = $null
-foreach ($c in @("$env:ProgramFiles(x86)\Microsoft\Edge\Application\msedge.exe",
+foreach ($c in @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
                  "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
                  "$env:LOCALAPPDATA\Microsoft\Edge\Application\msedge.exe")) {
     if (Test-Path $c) { W ('   FOUND: ' + $c); if (-not $edge) { $edge = $c } }

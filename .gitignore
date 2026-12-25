@@ -1,6 +1,7 @@
 # 工作区私有数据（勿上传）
 .workbuddy/
 deliverables/
+Pictures/
 
 # 构建中间产物
 屏保/build_auto.bat

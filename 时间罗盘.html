@@ -174,16 +174,30 @@ function toLunar(dt){
   const yr=dt.getFullYear();
   if(yr<1901||yr>2100) return {year:1900,month:1,day:1,isLeap:false};
   let offset=Math.floor((Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate())-Date.UTC(1900,0,31))/86400000);
-  let year=1900,temp;
-  for(let i=1900;i<2101&&offset>0;i++){temp=lYearDays(i);if(offset<temp){year=i;break}offset-=temp}
-  const leap=lLeapMonth(year);let isLeap=false,month=1;
+  /* 经典 calendar.js 算法（含全部边界修正，Q2-02）。旧写法两处缺陷：
+     ① 年循环 break 式写法在"日期恰为某年正月初一"时（offset 恰好整除）提前退出，
+        year 落回 1900（如 2026-02-17 → year=1900）；
+     ② 月循环条件 offset>0 在 offset 恰好归零时提前退出，闰月插入分支没机会执行
+        → 闰月初一丢闰字（如 2023-03-22 闰二月初一显示成"三月初一"、
+           2025-07-25 闰六月初一显示成"七月初一"）。 */
+  let i,temp;
+  for(i=1900;i<2101&&offset>0;i++){temp=lYearDays(i);offset-=temp}
+  if(offset<0){offset+=temp;i--}
+  const year=i;
+  const leap=lLeapMonth(year);let isLeap=false,month;
   for(month=1;month<13&&offset>0;month++){
     if(leap>0&&month===leap+1&&!isLeap){--month;isLeap=true;temp=lLeapDays(year)}
     else temp=lMonthDays(year,month);
     if(isLeap&&month===leap+1)isLeap=false;
-    if(offset<temp)break;
     offset-=temp;
   }
+  /* 边界修正：offset 恰好在"闰月初一"或"闰月后的平月初一"归零时，循环提前退出，
+     需按经典后置规则纠正 isLeap/month 标记 */
+  if(offset===0&&leap>0&&month===leap+1){
+    if(isLeap)isLeap=false;
+    else{isLeap=true;--month}
+  }
+  if(offset<0){offset+=temp;--month}
   return {year,month,day:offset+1,isLeap};
 }
 /* 节气近似锚点（误差±1天）：自立春起的 (月,日) */
@@ -207,7 +221,8 @@ function jqState(now){
 function ganzhiYear(y){const idx=((y-4)%60+60)%60;return{idx,gan:idx%10,zhi:idx%12}}
 function ganzhiDay(dt){
   const days=Math.round(Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate())/86400000)-Math.round(Date.UTC(2000,0,1)/86400000);
-  const idx=((15+days)%60+60)%60;   // 2000-01-01 = 己卯 = 15
+  const idx=((54+days)%60+60)%60;   // 2000-01-01 = 戊午 = 54（万年历/八字排盘多源核对：己卯=15 是错的，
+                                    // 会把日干支整体错 21 位，如 2026-12-23 算成壬辰、真实为辛未）
   return{idx,gan:idx%10,zhi:idx%12};
 }
 /* 月相：基准新月 2000-01-06 18:14 UTC */
@@ -244,8 +259,12 @@ function ensureSnap(dt){
   const k=dt.getFullYear()+'-'+dt.getMonth()+'-'+dt.getDate()+'-'+dt.getHours()+'-'+dt.getMinutes();
   if(k!==Skey){
     Skey=k;
-    S={l:toLunar(dt),jq:jqState(dt),moon:getMoon(dt),
-       gy:ganzhiYear(dt.getFullYear()),gd:ganzhiDay(dt)};
+    const l=toLunar(dt);
+    S={l,jq:jqState(dt),moon:getMoon(dt),
+       /* Q2-03：干支年随农历年（正月初一切换），与信息卡"农历…"口径一致。
+          旧写法用公历年份 → 每年 1 月 1 日起就把新年干支提前 ~6 周亮出来
+          （如 2026-01-01 显示 丙午，真实干支年应为 乙巳）。 */
+       gy:ganzhiYear(l.year),gd:ganzhiDay(dt)};
   }
   return S;
 }
@@ -321,7 +340,7 @@ const centerSub=el('text',{x:0,y:24,'font-size':13,class:'ctext',fill:'#8fa2c4'}
 centerSub.textContent='';
 
 let paused=false, pausedAt=null;
-let lastYear=null, lastCard='';
+let lastYear=null, lastCard='', lastGy=-1;
 
 /* ================= 时辰信息卡 ================= */
 const $=id=>document.getElementById(id);
@@ -365,9 +384,12 @@ function update(dt){
   }
   if(dt.getFullYear()!==lastYear){
     lastYear=dt.getFullYear();
-    const gy=ganzhiYear(lastYear);
     centerYear.textContent=lastYear;
-    centerSub.textContent=GAN[gy.gan]+ZHI[gy.zhi]+'年 · '+ZODIAC[gy.zhi];
+  }
+  /* 干支年/生肖随农历年切换（正月初一），见 ensureSnap 的 Q2-03 注释 */
+  if(S.gy.idx!==lastGy){
+    lastGy=S.gy.idx;
+    centerSub.textContent=GAN[S.gy.gan]+ZHI[S.gy.zhi]+'年 · '+ZODIAC[S.gy.zhi];
   }
   /* 信息卡：时辰或日期变化时刷新（出错也不得拖死主循环） */
   const ck=dt.toDateString()+':'+Math.floor((dt.getHours()+1)/2)%12;

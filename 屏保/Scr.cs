@@ -187,12 +187,9 @@ static class Scr{
   /* v3.9：窗口收尾（关掉"交接"场景下不属于我们进程的 kiosk 窗口）+ 全屏覆盖判定 */
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
 
   [StructLayout(LayoutKind.Sequential)]
   struct POINT{ public int x, y; }
-  [StructLayout(LayoutKind.Sequential)]
-  struct RECT{ public int left, top, right, bottom; }
   [StructLayout(LayoutKind.Sequential)]
   struct MSLLHOOKSTRUCT{ public POINT pt; public uint mouseData, flags, time; public IntPtr extraInfo; }
   [StructLayout(LayoutKind.Sequential)]
@@ -1007,19 +1004,6 @@ static class Scr{
                 +"（可能未安装 Edge、被安全策略拦截，或本进程被降权到无法建立 Edge 配置目录）";
       TriggerQuit();
     }
-  }
-
-  /* v3.9：窗口是否"接近全屏"——用来把 kiosk 窗口与用户自己开着的普通 Edge 窗口区分开。
-     为什么需要：Windows 的设置对话框里点"预览"时，用户可能本来就开着 Edge；
-     旧版只看"有没有 msedge 可见窗口"，会把用户的浏览器当成"屏保已起来"，
-     于是永久透明挂着。 */
-  static bool IsFullScreenish(IntPtr h){
-    try{
-      RECT r;
-      if(!GetWindowRect(h,out r)) return false;
-      int sw=GetSystemMetrics(0), sh=GetSystemMetrics(1);
-      return (r.right-r.left)>=sw*8/10 && (r.bottom-r.top)>=sh*8/10;
-    }catch{ return false; }
   }
 
   /* ================= Edge 窗口检测与置顶 ================= */
